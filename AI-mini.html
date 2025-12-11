@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Mini ChatGPT VIP — Final</title>
+<style>
+  :root{
+    --bg:#0b1220;--panel:#0f1724;--muted:#99a3ad;--text:#e6eef6;--accent:#60a5fa;--ok:#2ecc71;
+  }
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:linear-gradient(180deg,#071018,#031014);color:var(--text)}
+  .app{max-width:1100px;margin:10px auto;padding:12px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  h1{margin:0;font-size:18px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+  .controls input[type=text], .controls select{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:#0d1520;color:var(--text);min-width:200px}
+  .controls button{background:linear-gradient(90deg,var(--accent),#7c3aed);border:0;color:#02101a;padding:8px 12px;border-radius:8px;cursor:pointer}
+  .tabs{display:flex;gap:8px;margin-top:12px}
+  .tabs button{flex:1;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:#0d1620;color:var(--text);cursor:pointer}
+  .tabs button.active{background:var(--accent);color:#02101a}
+  .layout{display:flex;gap:12px;margin-top:12px}
+  .left{flex:1;display:flex;flex-direction:column;min-height:520px}
+  .right{width:360px;min-width:260px;max-height:720px;overflow:auto}
+  .panel{background:linear-gradient(180deg,rgba(255,255,255,0.01),transparent);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+  #chat{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+  .msg{max-width:80%;padding:10px 12px;border-radius:12px;font-size:14px;word-break:break-word}
+  .msg.user{align-self:flex-end;background:#60a5fa;color:#02101a}
+  .msg.ai{align-self:flex-start;background:#14202a;color:#e6eef6;white-space:pre-wrap;font-family:monospace}
+  .system{font-size:13px;color:var(--muted);text-align:center;padding:8px}
+  footer{display:flex;gap:8px;margin-top:12px;align-items:center}
+  footer input[type=text]{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:#0d1520;color:var(--text)}
+  footer button{padding:10px 14px;border-radius:8px;border:0;background:var(--accent);color:#02101a;cursor:pointer}
+  pre.code{background:#07121a;padding:8px;border-radius:8px;overflow:auto;color:#bfe;font-family:monospace}
+  img.preview{max-width:100%;border-radius:8px;margin-top:8px}
+  .small{font-size:12px;color:var(--muted)}
+  .search-result{padding:8px;border-radius:8px;background:#0d1620;margin-bottom:8px}
+  .log{font-family:monospace;font-size:12px;background:#07121a;padding:8px;border-radius:6px;max-height:200px;overflow:auto}
+  @media (max-width:980px){.layout{flex-direction:column}.right{width:100%}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Mini ChatGPT VIP — Final</h1>
+    <div class="small">OpenAI + Image + Search(SerpAPI) — improved CORS fallback</div>
+  </header>
+
+  <div class="controls panel" id="topControls">
+    <input id="openaiKey" type="text" placeholder="🔐 OpenAI API Key (sk-...)">
+    <input id="serpKey" type="text" placeholder="🔐 SerpAPI Key (optional)">
+    <select id="modelSelect">
+      <option value="gpt-4o-mini">gpt-4o-mini</option>
+      <option value="gpt-3.5-turbo">gpt-3.5-turbo</option>
+    </select>
+    <button id="clearHistory">Clear history</button>
+    <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+      <label class="small">Proxy Search:</label>
+      <select id="proxyMode">
+        <option value="auto">Auto fallback</option>
+        <option value="none">Direct (no proxy)</option>
+        <option value="allorigins">AllOrigins</option>
+        <option value="thingproxy">ThingProxy</option>
+        <option value="bridged">CORS-Bridged</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="chatTab">Chat</button>
+    <button class="tab" data-tab="imageTab">Image</button>
+    <button class="tab" data-tab="searchTab">Search</button>
+    <button class="tab" data-tab="debugTab">Debug</button>
+  </div>
+
+  <div class="layout">
+    <div class="left">
+      <div id="chatPanel" class="panel" style="display:block">
+        <div class="system">Type a prompt, press Enter or click Send. Chat history saved locally.</div>
+        <div id="chat"></div>
+        <footer>
+          <input id="promptInput" type="text" placeholder="Nhập mô tả... (Enter gửi)">
+          <button id="sendBtn">Send</button>
+        </footer>
+      </div>
+
+      <div id="imagePanel" class="panel" style="display:none; margin-top:12px">
+        <div class="small">Generate image (OpenAI Images). Output supports both URL and base64.</div>
+        <input id="imagePrompt" type="text" placeholder="Describe the image...">
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <select id="imageSize"><option>512x512</option><option>256x256</option><option>1024x1024</option></select>
+          <button id="genImage">Generate</button>
+          <button id="insertImageToChat">Insert to chat</button>
+        </div>
+        <div id="imageResult" style="margin-top:10px"></div>
+      </div>
+
+      <div id="searchPanel" class="panel" style="display:none; margin-top:12px">
+        <div class="small">Search via SerpAPI. If direct fetch fails due to CORS, proxy fallback will be attempted (Auto mode).</div>
+        <input id="searchQuery" type="text" placeholder="Search query...">
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="searchBtn">Search</button>
+          <button id="useSearchInChat">Use top result in chat</button>
+        </div>
+        <div id="searchResults" style="margin-top:10px"></div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div id="debugPanel" class="panel" style="display:none">
+        <h3>Debug / Logs</h3>
+        <div id="logs" class="log"></div>
+        <div style="margin-top:8px"><button id="copyLogs">Copy logs</button></div>
+      </div>
+
+      <div id="aboutPanel" class="panel" style="margin-top:12px">
+        <h3>About / Testing tips</h3>
+        <div class="small">
+          - Use a local static server (VSCode Live Server or `python -m http.server`) for best results.<br/>
+          - If SerpAPI search returns CORS errors, switch Proxy Search to "allorigins" or "thingproxy" or "bridged".<br/>
+          - Open DevTools (F12) → Console for detailed responses when debugging.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- Utilities & state ---------- */
+const $ = id => document.getElementById(id);
+const logEl = $('logs');
+let logs = [];
+function log(...args){ console.log(...args); logs.push((new Date()).toISOString()+' '+JSON.stringify(args)); if(logEl) logEl.textContent = logs.join('\\n'); }
+function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function timeout(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+const STORAGE_KEY = 'mini_chat_vip_final_history_v1';
+let history = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+
+/* ---------- UI refs ---------- */
+const chatDiv = $('chat'), openaiKeyEl = $('openaiKey'), serpKeyEl = $('serpKey'), modelSelect = $('modelSelect');
+const promptInput = $('promptInput'), sendBtn = $('sendBtn'), clearHistoryBtn = $('clearHistory');
+const tabs = document.querySelectorAll('.tab'), chatTabBtn = document.querySelector('[data-tab="chatTab"]');
+const chatPanel = $('chatPanel'), imagePanel = $('imagePanel'), searchPanel = $('searchPanel'), debugPanel = $('debugPanel');
+const imagePrompt = $('imagePrompt'), genImageBtn = $('genImage'), imageResult = $('imageResult'), imageSize = $('imageSize'), insertImageToChatBtn = $('insertImageToChat');
+const searchQuery = $('searchQuery'), searchBtn = $('searchBtn'), searchResults = $('searchResults'), useSearchInChatBtn = $('useSearchInChat');
+const proxyModeEl = $('proxyMode');
+
+/* ---------- Rendering ---------- */
+function renderHistory(){
+  chatDiv.innerHTML = '';
+  for(const m of history){
+    const el = document.createElement('div');
+    el.className = 'msg ' + (m.role==='user' ? 'user' : 'ai');
+    // simple markdown: code fences -> <pre>
+    if(m.role !== 'user' && /```/.test(m.content)){
+      let html = escapeHtml(m.content);
+      html = html.replace(/```([a-zA-Z0-9]*)\\n([\\s\\S]*?)```/g, (s,lang,code) => {
+        return '<pre class="code">'+escapeHtml(code)+'</pre>';
+      });
+      el.innerHTML = html;
+    } else {
+      el.textContent = m.content;
+    }
+    chatDiv.appendChild(el);
+  }
+  chatDiv.scrollTop = chatDiv.scrollHeight;
+}
+function saveHistory(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(history)); renderHistory(); }
+
+/* ---------- Chat send (full history context) ---------- */
+async function sendChat(){
+  const prompt = promptInput.value.trim();
+  if(!prompt) return;
+  promptInput.value = '';
+  history.push({role:'user', content: prompt});
+  saveHistory();
+
+  // placeholder assistant
+  history.push({role:'assistant', content:'…'});
+  saveHistory();
+
+  const apiKey = openaiKeyEl.value.trim();
+  if(!apiKey){
+    // replace placeholder with error
+    history[history.length-1].content = '⚠️ Missing OpenAI API key.';
+    saveHistory(); return;
+  }
+
+  // Build messages array mapping
+  const messages = history.filter(h => h.content && h.content !== '…').map(h => {
+    return h.role === 'user' ? {role:'user', content: h.content} : {role:'assistant', content: h.content};
+  });
+  // Append the latest user prompt (already in messages)
+  // Use messages as context
+
+  try{
+    const endpoint = 'https://api.openai.com/v1/chat/completions';
+    const body = {
+      model: modelSelect.value,
+      messages: messages,
+      max_tokens: 1500,
+      temperature: 0.25
+    };
+    log('OpenAI request', body);
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    log('OpenAI response', data);
+    // find last placeholder index
+    let idx = history.map(h=>h.content).lastIndexOf('…');
+    if(idx === -1) idx = history.length;
+    if(data.error){
+      history[idx] = {role:'assistant', content:'❌ OpenAI error: '+ (data.error.message || JSON.stringify(data.error))};
+      saveHistory(); return;
+    }
+    const content = data.choices?.[0]?.message?.content ?? (data.choices?.[0]?.text ?? '');
+    // typing effect: replace placeholder gradually
+    history[idx].content = '';
+    saveHistory();
+    let p = 0;
+    function typeOne(){
+      if(p < content.length){
+        history[idx].content += content[p++];
+        saveHistory();
+        setTimeout(typeOne, 8);
+      } else {
+        saveHistory();
+      }
+    }
+    typeOne();
+  }catch(err){
+    log('OpenAI fetch error', err);
+    let idx = history.map(h=>h.content).lastIndexOf('…');
+    if(idx>=0) history[idx].content = '❌ Network/API error: ' + err.toString();
+    else history.push({role:'assistant', content:'❌ Network/API error: ' + err.toString()});
+    saveHistory();
+  }
+}
+
+/* ---------- Image generation (handle url and b64_json) ---------- */
+genImageBtn.addEventListener('click', async ()=>{
+  const prompt = imagePrompt.value.trim();
+  const apiKey = openaiKeyEl.value.trim();
+  if(!prompt) return alert('Enter image prompt');
+  if(!apiKey) return alert('Enter OpenAI API key');
+  imageResult.innerHTML = 'Generating...';
+  try{
+    const res = await fetch('https://api.openai.com/v1/images/generations', {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+apiKey },
+      body: JSON.stringify({ prompt, n:1, size: imageSize.value || '512x512' })
+    });
+    const json = await res.json();
+    log('Image API response', json);
+    if(json.error){ imageResult.innerHTML = '<div style="color:salmon">Image error: '+ escapeHtml(json.error.message || JSON.stringify(json.error)) +'</div>'; return; }
+    const item = json.data && json.data[0];
+    if(!item){ imageResult.innerHTML = '<div style="color:salmon">No image data</div>'; return; }
+    if(item.b64_json){
+      imageResult.innerHTML = `<img class="preview" src="data:image/png;base64,${item.b64_json}">`;
+    } else if(item.url){
+      imageResult.innerHTML = `<img class="preview" src="${item.url}">`;
+    } else {
+      imageResult.innerHTML = `<pre class="code">${escapeHtml(JSON.stringify(item, null, 2))}</pre>`;
+    }
+  }catch(err){
+    log('Image error', err);
+    imageResult.innerHTML = '<div style="color:salmon">Fetch error: '+ escapeHtml(err.toString()) +'</div>';
+  }
+});
+
+insertImageToChatBtn.addEventListener('click', ()=>{
+  // take first <img> in imageResult and insert URL as assistant message
+  const img = imageResult.querySelector('img');
+  if(!img) return alert('No generated image to insert');
+  const src = img.src;
+  history.push({role:'assistant', content:'[Image] ' + src});
+  saveHistory();
+});
+
+/* ---------- Search via SerpAPI with CORS fallback proxies ---------- */
+const PROXIES = [
+  {id:'none', fn: url => url}, // direct
+  {id:'allorigins', fn: url => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url)},
+  {id:'thingproxy', fn: url => 'https://thingproxy.freeboard.io/fetch/' + encodeURIComponent(url)},
+  {id:'bridged', fn: url => 'https://cors.bridged.cc/https://serpapi.com/search.json?'+url.split('?')[1] } // note: bridged requires different format
+];
+
+async function tryFetchWithProxies(baseUrl, proxiesToTry){
+  for(const p of proxiesToTry){
+    try{
+      let url = (p.id === 'bridged') ? baseUrl : p.fn(baseUrl);
+      log('Trying proxy', p.id, url);
+      const resp = await fetch(url, {method:'GET'});
+      if(!resp.ok){
+        log('Proxy response not ok', p.id, resp.status);
+        // continue trying
+        await timeout(300);
+        continue;
+      }
+      // try parse JSON
+      const text = await resp.text();
+      try{
+        const json = JSON.parse(text);
+        log('Proxy success', p.id);
+        return {json, proxy: p.id};
+      }catch(errJson){
+        log('JSON parse error with proxy', p.id, errJson, 'text:', text.slice(0,200));
+        // if text begins with '<' probably HTML error page; try next proxy
+        continue;
+      }
+    }catch(err){
+      log('Fetch via proxy failed', p.id, err);
+      // try next
+      await timeout(200);
+    }
+  }
+  throw new Error('All proxies failed or CORS blocked');
+}
+
+searchBtn.addEventListener('click', async ()=>{
+  const q = searchQuery.value.trim();
+  const serpKey = serpKeyEl.value.trim();
+  if(!q) return alert('Enter search query');
+  if(!serpKey) return alert('Enter SerpAPI key (or use DuckDuckGo fallback via your own proxy)');
+  searchResults.innerHTML = 'Searching...';
+
+  // build the direct serpapi URL
+  const directUrl = `https://serpapi.com/search.json?q=${encodeURIComponent(q)}&hl=en&gl=us&google_domain=google.com&api_key=${encodeURIComponent(serpKey)}`;
+
+  // choose proxies list based on UI selection
+  const chosen = proxyModeEl.value;
+  let proxiesToTry = [];
+  if(chosen === 'none') proxiesToTry = PROXIES.filter(p=>p.id === 'none');
+  else if(chosen === 'allorigins') proxiesToTry = PROXIES.filter(p=>p.id==='allorigins' || p.id==='none');
+  else if(chosen === 'thingproxy') proxiesToTry = PROXIES.filter(p=>p.id==='thingproxy' || p.id==='allorigins' || p.id==='none');
+  else if(chosen === 'bridged') proxiesToTry = PROXIES.filter(p=>p.id==='bridged' || p.id==='thingproxy' || p.id==='allorigins' || p.id==='none');
+  else proxiesToTry = PROXIES; // auto fallback order
+
+  try{
+    const {json, proxy} = await tryFetchWithProxies(directUrl, proxiesToTry);
+    // now render results
+    if(json.organic_results && json.organic_results.length){
+      searchResults.innerHTML = '';
+      json.organic_results.slice(0,6).forEach(r=>{
+        const d = document.createElement('div');
+        d.className = 'search-result';
+        const title = r.title ? `<div style="font-weight:600"><a href="${r.link}" target="_blank" rel="noreferrer">${escapeHtml(r.title)}</a></div>` : '';
+        const snippet = r.snippet ? `<div class="small">${escapeHtml(r.snippet)}</div>` : '';
+        d.innerHTML = title + snippet;
+        searchResults.appendChild(d);
+      });
+      log('Search rendered via proxy', proxy);
+    } else {
+      searchResults.textContent = 'No organic results';
+      log('Search returned no organic_results', json);
+    }
+  }catch(err){
+    log('Search all proxies failed', err);
+    searchResults.innerHTML = `<div style="color:salmon">Search failed: ${escapeHtml(err.toString())}</div>`;
+  }
+});
+
+/* ---------- Use top search result in chat ---------- */
+useSearchInChatBtn.addEventListener('click', ()=>{
+  const first = searchResults.querySelector('.search-result a');
+  if(!first) return alert('No search result to use');
+  const url = first.href;
+  promptInput.value = `Check this source: ${url} \\n Summarize key points and answer:`;
+  chatTabBtn.click();
+});
+
+/* ---------- Tab switching ---------- */
+tabs.forEach(t => t.addEventListener('click', ()=>{
+  tabs.forEach(x=>x.classList.remove('active')); t.classList.add('active');
+  const tab = t.dataset.tab;
+  chatPanel.style.display = tab === 'chatTab' ? 'block' : 'none';
+  imagePanel.style.display = tab === 'imageTab' ? 'block' : 'none';
+  searchPanel.style.display = tab === 'searchTab' ? 'block' : 'none';
+  debugPanel.style.display = tab === 'debugTab' ? 'block' : 'none';
+}));
+
+/* ---------- Clear history and init ---------- */
+$('clearHistory').addEventListener('click', ()=>{
+  if(confirm('Clear all chat history?')){ history = []; saveHistory(); }
+});
+
+function saveHistory(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(history)); renderHistory(); }
+function renderHistory(){ renderHistory = renderHistory; } // placeholder to avoid linter confusion
+// initial render (function defined earlier)
+renderHistory = function(){ renderHistory = renderHistory; }; // no-op, will be overridden
+// override with actual function reference above
+renderHistory = function(){
+  chatDiv.innerHTML = '';
+  for(const m of history){
+    const el = document.createElement('div');
+    el.className = 'msg ' + (m.role === 'user' ? 'user' : 'ai');
+    if(m.role !== 'user' && /```/.test(m.content)){
+      let html = escapeHtml(m.content);
+      html = html.replace(/```([\\s\\S]*?)```/g, (s, code) => `<pre class="code">${escapeHtml(code.replace(/```/g,''))}</pre>`);
+      el.innerHTML = html;
+    } else {
+      el.textContent = m.content;
+    }
+    chatDiv.appendChild(el);
+  }
+  chatDiv.scrollTop = chatDiv.scrollHeight;
+};
+renderHistory(); // initial
+
+/* ---------- Events ---------- */
+sendBtn.addEventListener('click', sendChat);
+promptInput.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey) sendChat(); });
+window.addEventListener('load', ()=>{ log('App loaded'); });
+
+</script>
+</body>
+</html>
